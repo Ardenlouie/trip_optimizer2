@@ -78,9 +78,12 @@ class TruckController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Truck $truck)
-    {
-        //
+    public function show($id) {
+        $truck = Truck::findOrFail(decrypt($id));
+
+        return view('pages.trucks.show')->with([
+            'truck' => $truck
+        ]);
     }
 
     /**

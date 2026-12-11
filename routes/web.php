@@ -15,6 +15,8 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\TripOptimizerController;
 use App\Http\Controllers\TruckController;
+use App\Http\Controllers\ShopeeController;
+use App\Http\Controllers\ApiCallController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -174,13 +176,35 @@ Route::group(['middleware' => ['auth', 'optimizeImages']], function () {
 
         Route::post('truck/store', [TruckController::class, 'store'])->name('truck.store');
         Route::post('truck/update/{id}', [TruckController::class, 'update'])->name('truck.update');
-        
+    });
 
+    // SHOPEE API
+    Route::group(['middleware' => 'permission:shopee api access'], function () {
+        Route::get('/shopees', [ShopeeController::class, 'index'])->name('shopee.index');
+        Route::get('/shopee/sales-report', [ShopeeController::class, 'sales_report'])->name('shopee.sales_report');
+        Route::get('/shopee/show/{id}', [ShopeeController::class, 'show'])->name('shopee.show');
+        Route::get('/shopee/call_api', [ShopeeController::class, 'call_api'])->name('shopee.call_api');
+        Route::get('/shopee/connect', [ShopeeController::class, 'connect'])->name('shopee.connect');
+        Route::get('/shopee/callback', [ShopeeController::class, 'callback'])->name('shopee.callback');
+
+        Route::post('shopee/store', [ShopeeController::class, 'store'])->name('store.shopee');
+
+    });
+
+    // API CALLS
+    Route::group(['middleware' => 'permission:role access'], function () {
+        Route::get('/api-calls', [ApiCallController::class, 'index'])->name('api-call.index');
+        Route::get('/api-call/create', [ApiCallController::class, 'create'])->name('api-call.create');
+        Route::get('/api-call/show/{id}', [ApiCallController::class, 'show'])->name('api-call.show');
+        Route::get('/api-call/edit/{id}', [ApiCallController::class, 'edit'])->name('api-call.edit');
+
+        Route::post('api-call/store', [ApiCallController::class, 'store'])->name('api-call.store');
     });
 
 });
 
 Route::get('/home', [HomeController::class, 'index'])->name('home');
+
 
 // TICKETS — all authenticated users with ticket access or ticket responder
 Route::middleware(['auth', 'permission:ticket access|ticket responder'])->group(function () {

@@ -8,7 +8,6 @@
     <div class="col-md-6">
         <h1></h1>
     </div>
-
 </div>
 @endsection
 @section('content_body')

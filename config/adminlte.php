@@ -22,7 +22,7 @@ return [
     |
     */
 
-    'title' => 'Trip Optimizer',
+    'title' => 'Optimizer',
     'title_prefix' => '',
     'title_postfix' => '',
 
@@ -71,12 +71,12 @@ return [
     |
     */
 
-    'logo' => 'Trip Optimizer',
+    'logo' => 'Optimizer',
     'logo_img' => 'images/trip-logo-nobg.png',
     'logo_img_class' => 'brand-image elevation-0',
     'logo_img_xl' => null,
     'logo_img_xl_class' => 'brand-image-xs',
-    'logo_img_alt' => 'Admin Logo',
+    'logo_img_alt' => 'Trip Optimizer Logo',
 
     /*
     |--------------------------------------------------------------------------
@@ -162,9 +162,9 @@ return [
 
     'layout_topnav' => true,
     'layout_boxed' => null,
-    'layout_fixed_sidebar' => false,
-    'layout_fixed_navbar' => true,
-    'layout_fixed_footer' => false,
+    'layout_fixed_sidebar' => null,
+    'layout_fixed_navbar' => null,
+    'layout_fixed_footer' => null,
     'layout_dark_mode' => false,
 
     /*
@@ -205,8 +205,8 @@ return [
     'classes_content_header' => '',
     'classes_content' => '',
     'classes_sidebar' => 'sidebar-dark-primary elevation-4',
-    'classes_sidebar_nav' => 'nav-compact',
-    'classes_topnav' => 'navbar-navy navbar-dark',
+    'classes_sidebar_nav' => '',
+    'classes_topnav' => 'bg-navy navbar-dark',
     'classes_topnav_nav' => 'navbar-expand',
     'classes_topnav_container' => 'container',
 
@@ -340,6 +340,22 @@ return [
         ] : null,
 
         [
+            'text' => 'Shopee API',
+            'url' => '#',
+            'icon' => 'fa fa-fw fa-store',
+            'can' => ['shopee api access'],
+            'submenu' => array_values(array_filter([
+                env('FEATURE_SHOPEE_API', true) ? [
+                    'text' => 'Sales Report',
+                    'url' => 'shopees',
+                    'icon' => 'fas fa-fw fa-clipboard-list',
+                    'can' => 'shopee api access',
+                    'active' => ['shopee', 'shopee*'],
+                ] : null,
+            ])),
+        ],
+
+        [
             'text' => 'settings',
             'url' => '#',
             'icon' => 'fa fa-fw fa-cog',
@@ -351,6 +367,14 @@ return [
                     'icon' => 'fas fa-fw fa-truck',
                     'can' => 'truck access',
                     'active' => ['trucks', 'truck*'],
+                ] : null,
+
+                env('FEATURE_API_CALL', true) ? [
+                    'text' => 'API Call',
+                    'url' => 'api-calls',
+                    'icon' => 'fas fa-fw fa-phone-volume',
+                    'can' => 'role access',
+                    'active' => ['api-calls', 'api-call*'],
                 ] : null,
                 
                 env('FEATURE_ORG_STRUCTURES', true) ? [

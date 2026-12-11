@@ -4,9 +4,9 @@ return [
     'name' => 'TRIP OPTIMIZER',
     'offline_sync_enabled' => env('FEATURE_OFFLINE_SYNC', true),
     'manifest' => [
-        'name' => env('APP_NAME', 'My PWA App'),
-        'short_name' => 'TRIP OPTIMIZER',
-        'start_url' => '/',
+        'name' => env('APP_NAME', 'Trip Optimizer'),
+        'short_name' => 'Trip Optimizer',
+        'start_url' => '/home',
         'background_color' => '#ffffff',
         'theme_color' => '#000000',
         'display' => 'standalone',
@@ -14,31 +14,31 @@ return [
         'status_bar'=> 'black',
         'icons' => [
             '72x72' => [
-                'path' => '/images/pwa/android/launchericon-72x72.png',
+                'path' => '/images/trip-logo-nobg.png',
                 'purpose' => 'any'
             ],
             '96x96' => [
-                'path' => '/images/pwa/android/launchericon-96x96.png',
+                'path' => '/images/trip-logo-nobg.png',
                 'purpose' => 'any'
             ],
             '128x128' => [
-                'path' => '/images/pwa/ios/128.png',
+                'path' => '/images/trip-logo-nobg.png',
                 'purpose' => 'any'
             ],
             '144x144' => [
-                'path' => '/images/pwa/android/launchericon-144x144.png',
+                'path' => '/images/trip-logo-nobg.png',
                 'purpose' => 'any'
             ],
             '152x152' => [
-                'path' => '/images/pwa/ios/152.png',
+                'path' => '/images/trip-logo-nobg.png',
                 'purpose' => 'any'
             ],
             '192x192' => [
-                'path' => '/images/pwa/android/launchericon-192x192.png',
+                'path' => '/images/trip-logo-nobg.png',
                 'purpose' => 'any'
             ],
             '512x512' => [
-                'path' => '/images/pwa/android/launchericon-512x512.png',
+                'path' => '/images/trip-logo-nobg.png',
                 'purpose' => 'any'
             ],
         ],
