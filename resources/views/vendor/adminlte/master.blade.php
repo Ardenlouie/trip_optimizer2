@@ -10,7 +10,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="Larvel 10 Startup project">
     <meta name="author" content="ARDEN">
-    <!-- <link rel="shortcut icon" href="{{ asset('images/trip-logo-nobg.png')}}" /> -->
+    <link rel="shortcut icon" href="{{ asset('images/trip-logo-nobg.png')}}" />
 
     {{-- Custom Meta Tags --}}
     @yield('meta_tags')
@@ -90,6 +90,27 @@
         <meta name="msapplication-TileColor" content="#ffffff">
         <meta name="msapplication-TileImage" content="{{ asset('favicon/ms-icon-144x144.png') }}">
     @endif
+
+    <style>
+        /* Hide sidebar by default on large screens if using Top Nav */
+        @media (min-width: 992px) {
+            .main-sidebar {
+                display: none;
+            }
+        }
+
+        /* On Mobile: Show sidebar and adjust Top Nav */
+        @media (max-width: 991.98px) {
+            .layout-top-nav .main-sidebar {
+                display: block !important;
+            }
+            
+            /* Optional: Hide the top navbar links to save space since they are now in the sidebar */
+            .layout-top-nav .navbar-nav {
+                display: block;
+            }
+        }
+    </style>
 
 
 </head>

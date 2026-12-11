@@ -367,5 +367,6 @@
 {{-- Add common CSS customizations --}}
 
 @push('css')
+@laravelPWA
 
 @endpush

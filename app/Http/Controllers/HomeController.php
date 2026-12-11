@@ -7,6 +7,8 @@ use App\Notifications\TestNotification;
 use App\Models\TripOptimizer;
 use App\Models\Truck;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Http;
+use Exception;
 
 class HomeController extends Controller
 {
@@ -25,6 +27,7 @@ class HomeController extends Controller
      *
      * @return \Illuminate\Contracts\Support\Renderable
      */
+
     public function index()
     {
         $totalTrips = TripOptimizer::count();
