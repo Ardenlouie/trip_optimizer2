@@ -31,7 +31,33 @@
         </div>
     </div>
     <livewire:shopee-api.order-list />
+    <!-- <form action="{{ route('store.shopee') }}" method="POST" id="add_sales_report" enctype="multipart/form-data">
+        @csrf
+        <div class="col-4 text-center">
+            <div class="form-group">
+                <h3 class="mb-3 text-bold">Order List and Escrow Details
+                
+                </h3>
+            </div>
+
+            <div class="form-group">
+                <label class="mb-0">Date From <small class="text-danger font-italic text-bold">(required)</small></label>
+                <input type="date" class="form-control @error('date_from') is-invalid @enderror" name="date_from" id="date_from" > 
+            </div>
+            <div class="form-group">
+                <label class="mb-0">Date To <small class="text-danger font-italic text-bold">(required)</small></label>
+                <input type="date" class="form-control @error('date_to') is-invalid @enderror" name="date_to" id="date_to" > 
+            </div>
+            <div class="form-group">
+                <a href="#" title="save" class="btn-save btn btn-success"><i class="fa fa-save"></i> Save</a>
+            </div>
+        </div>
+    </form> -->
 </div>
+    
+
+
+
 @stop
 
 {{-- Push extra CSS --}}
@@ -109,6 +135,8 @@
 
                     Swal.showLoading();
                     Livewire.dispatch('saveData');
+                    // $('#add_sales_report').submit();
+
                 }
                 });
         });

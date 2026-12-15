@@ -6,6 +6,10 @@ use App\Models\ApiCall;
 use App\Models\SalesReport;
 use App\Models\SalesReportItem;
 
+use App\Exports\SalesReportExport;
+use App\Exports\SalesOrderExport;
+use Maatwebsite\Excel\Facades\Excel;
+
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 
@@ -154,7 +158,7 @@ class ShopeeController extends Controller
 
     public function store(Request $request)
     {
-        set_time_limit(1200);
+        set_time_limit(600);
         ini_set('memory_limit', '512M');
 
         $control_number = $this->generateControlNumber();
@@ -229,21 +233,30 @@ class ShopeeController extends Controller
         ]);
     }
 
-    public function show($id) {
-        $sales_report = SalesReport::findOrFail(decrypt($id));
+    public function show($id, Request $request)
+    {
+        $search = trim($request->get('search'));
+
+        $sales_report = SalesReport::findOrFail($id);
         $user = Auth::user();
 
         $orders = SalesReportItem::query()
             ->select('order_id')
-            ->distinct()
             ->where('sales_report_id', $sales_report->id)
-            ->paginate(5);
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where('order_id', 'like', '%' . $search . '%');
+            })
+            ->groupBy('order_id')
+            ->paginate(10)
+            ->withQueryString();
+
 
         $itemsByOrder = SalesReportItem::query()
             ->where('sales_report_id', $sales_report->id)
             ->whereIn('order_id', $orders->pluck('order_id'))
             ->get()
             ->groupBy('order_id');
+            
 
 
         $orders->getCollection()->transform(function ($row) use ($itemsByOrder) {
@@ -259,12 +272,34 @@ class ShopeeController extends Controller
             ->sum('escrow_amount');
 
 
+
         return view('pages.shopee.show')->with([
+            'search' => $search,
             'sales_report' => $sales_report,
             'orders' => $orders,
             'itemsByOrder' => $itemsByOrder,
             'totalEscrow' => $totalEscrow,
             'user' => $user,
         ]);
+    }
+
+    public function export(Request $request, $id)
+    {
+        $sales_report = SalesReport::findOrFail($id);
+        $search = trim((string) $request->input('search', ''));
+
+        $filename = $sales_report->control_number.'.xlsx';
+
+        return Excel::download(new SalesReportExport($sales_report->id, $search), $filename);
+    }
+
+    public function sms_so(Request $request, $id)
+    {
+        $sales_report = SalesReport::findOrFail($id);
+        $search = trim((string) $request->input('search', ''));
+
+        $filename = 'SMS SO Upload Format-' . $sales_report->control_number . '.xlsx';
+
+        return Excel::download(new SalesOrderExport($sales_report->id, $search), $filename);
     }
 }

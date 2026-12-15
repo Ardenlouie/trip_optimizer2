@@ -13,6 +13,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 use App\Http\Traits\SettingTrait;
 use Livewire\WithPagination;
+use Carbon\Carbon;
 
 new class extends Component
 {
@@ -137,7 +138,6 @@ new class extends Component
             'shop_id'       => 398215424,
         ]);
 
-        // dd($response);
 
 
         $data = $response->json();
@@ -164,10 +164,12 @@ new class extends Component
                 ->performedOn($token_detail)
                 ->log(':causer.name has refresh token for ['.$token_detail->prefix.']');
 
-            session()->flash('message_success', 'Shopee API Token Successfully Refresh and Saved');
-
             $this->resetPage();
-            $this->js('window.location.reload()');
+
+            return redirect()->route('shopee.sales_report')->with([
+                'message_success' => __('Shopee API Token Successfully Refresh and Saved')
+            ]);
+
 
         }
         
@@ -178,97 +180,250 @@ new class extends Component
     protected function getApiData()
     {
         if (empty($this->date_from) || empty($this->date_to)) {
-            return collect();
+            return [];
         }
 
-        $allOrderSns = [];
-        $cursor = '';
+        $timeFrom = Carbon::parse($this->date_from, 'Asia/Manila')->timestamp;
+        $timeTo   = Carbon::parse($this->date_to, 'Asia/Manila')->timestamp;
 
-        $timestamp = time();
-        $path = '/api/v2/order/get_order_list';
-        $path2 = '/api/v2/payment/get_escrow_detail';
-        $baseString = "{$this->partnerId}{$path}{$timestamp}{$this->access_token}{$this->shopId}";
-        $baseString2 = "{$this->partnerId}{$path2}{$timestamp}{$this->access_token}{$this->shopId}";
-        $sign = hash_hmac('sha256', $baseString, $this->partnerKey);
-        $sign2 = hash_hmac('sha256', $baseString2, $this->partnerKey);
-
-        $time_from = strtotime($this->date_from . ' 00:00:00');
-        $time_to = strtotime($this->date_to . ' 00:00:00');
+        $walletPath = '/api/v2/payment/get_wallet_transaction_list';
+        $transactions = [];
+        $pageNo = 0;
+        $pageSize = 100;
 
         do {
-            $url = "{$this->baseUrl}{$path}?" . http_build_query([
+            $timestamp = time();
+            $baseString = "{$this->partnerId}{$walletPath}{$timestamp}{$this->access_token}{$this->shopId}";
+            $sign = hash_hmac('sha256', $baseString, $this->partnerKey);
+
+            $url = "{$this->baseUrl}{$walletPath}?" . http_build_query([
                 'partner_id'       => $this->partnerId,
                 'timestamp'        => $timestamp,
                 'access_token'     => $this->access_token,
                 'shop_id'          => $this->shopId,
                 'sign'             => $sign,
-                'time_range_field' => 'create_time',
-                'time_from'        => $time_from,
-                'time_to'          => $time_to,
-                'cursor'           => $cursor,
-                'page_size'        => 100,
+                'create_time_from' => $timeFrom,
+                'create_time_to'   => $timeTo,
+                'page_no'          => $pageNo,
+                'page_size'        => $pageSize,
             ]);
 
-            $response = Http::withoutVerifying()->get($url);
+            $response = Http::timeout(30)->withoutVerifying()->get($url);
             $data = $response->json();
 
             if (!$response->successful() || !empty($data['error'])) {
                 $errorCode = $data['error'] ?? 'http_' . $response->status();
                 $errorMsg  = $data['message'] ?? $response->body();
-                session()->flash('message_error', 'Shopee API Error ['.$errorCode.']:'.$errorMsg);
             }
 
-            // Extract order_sn from this page and merge into $allOrderSns
-            $pageOrderSns = data_get($data, 'response.order_list.*.order_sn', []);
-            $allOrderSns = array_merge($allOrderSns, $pageOrderSns);
+            $pageItems = data_get($data, 'response.transaction_list', []);
+            $transactions = array_merge($transactions, $pageItems);
 
-            // Check if more pages exist and update cursor for the next iteration
-            $more   = (bool) data_get($data, 'response.more', false);
-            $cursor = (string) data_get($data, 'response.next_cursor', '');
+            $more = (bool) data_get($data, 'response.more', false);
+            $pageNo++;
+        } while ($more && !empty($pageItems));
 
-        } while ($more && $cursor !== '');
-
-        if ($response->successful()){
-            
-            $combinedData = collect();
-
-            foreach ($allOrderSns as $orderSn) {
-                $timestamp = time();
-                $baseString2 = "{$this->partnerId}{$path2}{$timestamp}{$this->access_token}{$this->shopId}";
-                $sign2 = hash_hmac('sha256', $baseString2, $this->partnerKey);
-
-                $url2 = "{$this->baseUrl}{$path2}?" . http_build_query([
-                    'partner_id'                   => $this->partnerId,
-                    'timestamp'                    => $timestamp,
-                    'access_token'                 => $this->access_token,
-                    'shop_id'                      => $this->shopId,
-                    'sign'                         => $sign2,
-                    'order_sn'                     => $orderSn,
-                    'request_order_status_pending' => 'false',
-                    'response_optional_fields'     => 'item_list',
-                ]);
-
-                $response = Http::withoutVerifying()->get($url2);
-                $data = $response->json();
-
-                if ($response->successful() && empty($data['error'])) {
-                    // Push the 'response' payload (or full $data) into the collection
-                    $combinedData->push($data['response'] ?? $data);
-                }
-            }
+        if (empty($transactions)) {
+            return [];
         }
 
-        return collect($combinedData->all());
+        $transactions = collect($transactions)
+        ->unique('transaction_id')
+        ->values()
+        ->all();
+
+
+        $orderSns = collect($transactions)
+            ->map(fn ($tx): string => (string) ($tx['order_sn'] ?? ''))
+            ->filter(fn (string $sn): bool => $sn !== '')
+            ->values()
+            ->all();
+
+
+        // 4. Fetch escrow & item details in batches of 50 (if you already added getEscrowDetailBatch(), you can call $this->getEscrowDetailBatch($orderSns) directly)
+        $escrowPath = '/api/v2/payment/get_escrow_detail_batch';
+        $escrowCollection = collect();
+
+        foreach (array_chunk($orderSns, 50) as $chunk) {
+            $timestamp = time();
+            $baseString = "{$this->partnerId}{$escrowPath}{$timestamp}{$this->access_token}{$this->shopId}";
+            $sign = hash_hmac('sha256', $baseString, $this->partnerKey);
+
+            $url = "{$this->baseUrl}{$escrowPath}?" . http_build_query([
+                'partner_id'   => $this->partnerId,
+                'timestamp'    => $timestamp,
+                'access_token' => $this->access_token,
+                'shop_id'      => $this->shopId,
+                'sign'         => $sign,
+            ]);
+
+            $response = Http::timeout(30)
+                ->retry(2, 500, throw: false)
+                ->withoutVerifying()
+                ->post($url, [
+                    'order_sn_list' => array_values($chunk),
+                ]);
+
+            $data = $response->json();
+
+            if (!$response->successful() || !empty($data['error'])) {
+                $errorCode = $data['error'] ?? 'http_' . $response->status();
+                $errorMsg  = $data['message'] ?? $response->body();
+            }
+
+            $escrowCollection = $escrowCollection->merge(data_get($data, 'response', []));
+        }
+
+        // Key escrow records by order_sn for O(1) lookup
+        $escrowByOrderSn = $escrowCollection
+        ->map(fn ($item) => $item['escrow_detail'] ?? $item)
+        ->filter(fn ($item) => !empty($item['order_sn']))
+        ->keyBy(fn ($item) => trim((string) $item['order_sn']));
+
+        // 5. Combine wallet transactions with their matching escrow & product items
+        return collect($transactions)->map(function ($tx) use ($escrowByOrderSn) {
+            $orderSn = (string) ($tx['order_sn'] ?? '');
+            $escrow = $orderSn !== '' ? $escrowByOrderSn->get($orderSn) : null;
+
+            return [
+                // Wallet Transaction Fields
+                'transaction_id'      => $tx['transaction_id'] ?? null,
+                'order_sn'            => $orderSn,
+                'transaction_type'    => $tx['transaction_type'] ?? '',
+                'status'              => $tx['status'] ?? '',
+                'create_time'         => $tx['create_time'] ?? null,
+                'wallet_amount'       => (float) ($tx['amount'] ?? 0),
+                'current_balance'     => (float) ($tx['current_balance'] ?? 0),
+                'transaction_tab_type'     => $tx['transaction_tab_type'] ?? '',
+
+                // Escrow Financial Breakdown & Products
+                'buyer_user_name'     => data_get($escrow, 'buyer_user_name', '-'),
+                'final_escrow_amount' => (float) data_get($escrow, 'order_income.escrow_amount', $tx['amount'] ?? 0),
+                'buyer_total_amount'  => (float) data_get($escrow, 'order_income.buyer_total_amount', 0),
+                'seller_discount'     => (float) data_get($escrow, 'order_income.seller_discount', 0),
+                'commission_fee'      => (float) data_get($escrow, 'order_income.commission_fee', 0),
+                'service_fee'         => (float) data_get($escrow, 'order_income.service_fee', 0),
+
+                'voucher_from_seller'         => (float) data_get($escrow, 'order_income.voucher_from_seller', 0),
+                'final_shipping_fee'         => (float) data_get($escrow, 'order_income.final_shipping_fee', 0),
+                'seller_transaction_fee'         => (float) data_get($escrow, 'order_income.seller_transaction_fee', 0),
+                'order_ams_commission_fee'         => (float) data_get($escrow, 'order_income.order_ams_commission_fee', 0),
+                'withholding_tax'         => (float) data_get($escrow, 'order_income.withholding_tax', 0),
+                'ads_escrow_top_up_fee_or_technical_support_fee'         => (float) data_get($escrow, 'order_income.ads_escrow_top_up_fee_or_technical_support_fee', 0),
+                'total_adjustment_amount'         => (float) data_get($escrow, 'order_income.order_adjustment.amount', 0),
+                'delivery_seller_protection_fee_premium_amount'         => (float) data_get($escrow, 'order_income.delivery_seller_protection_fee_premium_amount', 0),
+                'seller_return_refund'         => (float) data_get($escrow, 'order_income.seller_return_refund', 0),
+                'seller_lost_compensation'         => (float) data_get($escrow, 'order_income.seller_lost_compensation', 0),
+                'items'               => data_get($escrow, 'order_income.items', []),
+            ];
+        })->all();
+    }
+
+    public function getAllWalletTransactions($timeFrom, $timeTo)
+    {
+        $path = '/api/v2/payment/get_wallet_transaction_list';
+        $allTransactions = [];
+        $pageNo = 0; // Must start at 0 (0-indexed)
+        $pageSize = 100; // Max allowed by Shopee
+
+        do {
+            $timestamp = time();
+            $baseString = "{$this->partnerId}{$path}{$timestamp}{$this->access_token}{$this->shopId}";
+            $sign = hash_hmac('sha256', $baseString, $this->partnerKey);
+
+            $query = [
+                'partner_id'   => $this->partnerId,
+                'timestamp'    => $timestamp,
+                'access_token' => $this->access_token,
+                'shop_id'      => $this->shopId,
+                'sign'         => $sign,
+                'page_no'      => $pageNo,
+                'page_size'    => $pageSize,
+            ];
+
+            if ($timeFrom !== null && $timeTo !== null) {
+                $query['create_time_from'] = $timeFrom;
+                $query['create_time_to']   = $timeTo;
+            }
+
+            $url = "{$this->baseUrl}{$path}?" . http_build_query($query);
+
+            $response = Http::timeout(30)->withoutVerifying()->get($url);
+            $data = $response->json();
+
+            if (!$response->successful() || !empty($data['error'])) {
+                $errorCode = $data['error'] ?? 'http_' . $response->status();
+                $errorMsg  = $data['message'] ?? $response->body();
+            }
+
+            // Merge current page's transactions into the master list
+            $transactions = data_get($data, 'response.transaction_list', []);
+            $allTransactions = array_merge($allTransactions, $transactions);
+
+            // Shopee returns 'more' => true if another page exists
+            $more = (bool) data_get($data, 'response.more', false);
+            $pageNo++;
+
+        } while ($more && !empty($transactions));
+
+        return $allTransactions;
+    }
+
+    public function getEscrowDetailBatch($orderSns)
+    {
+        // Clean, deduplicate, and cast all order_sn values to string[]
+        $cleanOrderSns = collect($orderSns)
+            ->filter()
+            ->unique()
+            ->map(fn ($sn): string => (string) $sn)
+            ->values()
+            ->all();
+
+        if (empty($cleanOrderSns)) {
+            return [];
+        }
+
+        $path = '/api/v2/payment/get_escrow_detail_batch';
+        $combinedData = collect();
+
+        // Shopee limits order_sn_list to 50 items per request
+        foreach (array_chunk($cleanOrderSns, 50) as $chunk) {
+            $timestamp = time();
+            $baseString = "{$this->partnerId}{$path}{$timestamp}{$this->access_token}{$this->shopId}";
+            $sign = hash_hmac('sha256', $baseString, $this->partnerKey);
+
+            $url = "{$this->baseUrl}{$path}?" . http_build_query([
+                'partner_id'   => $this->partnerId,
+                'timestamp'    => $timestamp,
+                'access_token' => $this->access_token,
+                'shop_id'      => $this->shopId,
+                'sign'         => $sign,
+            ]);
+
+            $response = Http::timeout(30)
+                ->retry(2, 500, throw: false)
+                ->withoutVerifying()
+                ->post($url, [
+                    'order_sn_list' => array_values($chunk),
+                ]);
+
+            $data = $response->json();
+
+            if (!$response->successful() || !empty($data['error'])) {
+                $errorCode = $data['error'] ?? 'http_' . $response->status();
+                $errorMsg  = $data['message'] ?? $response->body();
+            }
+
+            $batchItems = data_get($data, 'response', []);
+            $combinedData = $combinedData->merge($batchItems);
+        }
+
+        return $combinedData->all();
     }
 
     public function updatedDateto()
     {
         
-
-        // $collection = $this->getApiData();
-
-
-
 
     }
 
@@ -281,9 +436,16 @@ new class extends Component
         $user = Auth::user();
         $date_submitted = date('Y-m-d');
 
-        $collection = $this->getApiData();
+        // $collection = collect($this->getApiData());
 
-        $total_amount = $collection->sum('order_income.escrow_amount');
+        $total_amount = 0;
+
+        $collection = collect($this->getApiData())
+            ->reject(fn ($tx) => str_starts_with((string) ($tx['transaction_type'] ?? ''), 'WITHDRAWAL'))
+            ->values();
+
+        $total_amount = $collection->sum('wallet_amount');
+
 
         $sales_report = new SalesReport([
             'control_number' => $control_number,
@@ -295,15 +457,16 @@ new class extends Component
             'total_amount' => $total_amount,
         ]);
         $sales_report->save();
+        
 
 
-        foreach ($collection as $order){
-            $items = $order['order_income']['items'] ?? $order['item_list'] ?? [];
-            $itemCount = max(count($items), 1);
+        foreach ($collection as $order) {
+            $items = !empty($order['items']) ? $order['items'] : [[]];
 
             foreach ($items as $index => $item){
                 $sales_report_items = new SalesReportItem([
                     'sales_report_id' => $sales_report->id,
+                    'transaction_id' => $order['transaction_id'] ?? '',
                     'order_id' => $order['order_sn'] ?? '',
                     'item_sku' => $item['item_sku'] ?? '',
                     'item_name' => $item['item_name'] ?? '',
@@ -311,20 +474,22 @@ new class extends Component
                     'selling_price' => $item['selling_price'] ?? 0,
                     'discounted_price' => $item['discounted_price'] ?? 0,
                     'original_price' => $item['original_price'] ?? 0,
-                    'seller_discount' => $order['order_income']['seller_discount'] ?? 0,
-                    'voucher_from_seller' => $order['order_income']['voucher_from_seller'] ?? 0,
-                    'final_shipping_fee' => $order['order_income']['final_shipping_fee'] ?? 0,
-                    'commission_fee' => $order['order_income']['commission_fee'] ?? 0,
-                    'service_fee' => $order['order_income']['service_fee'] ?? 0,
-                    'seller_transaction_fee' => $order['order_income']['seller_transaction_fee'] ?? 0,
-                    'order_ams_commission_fee' => $order['order_income']['order_ams_commission_fee'] ?? 0,
-                    'withholding_tax' => $order['order_income']['withholding_tax'] ?? 0,
-                    'ads_escrow_top_up_fee_or_technical_support_fee' => $order['order_income']['ads_escrow_top_up_fee_or_technical_support_fee'] ?? 0,
-                    'total_adjustment_amount' => $order['order_income']['order_adjustment']['amount'] ?? 0,
-                    'delivery_seller_protection_fee_premium_amount' => $order['order_income']['delivery_seller_protection_fee_premium_amount'] ?? 0,
-                    'seller_return_refund_pri' => $order['order_income']['seller_return_refund_pri'] ?? 0,
-                    'seller_lost_compensation' => $order['order_income']['seller_lost_compensation'] ?? 0,
-                    'escrow_amount' => $order['order_income']['escrow_amount'] ?? 0,
+                    'seller_discount' => $item['seller_discount'] ?? 0,
+                    'wallet_amount' => $order['wallet_amount'] ?? 0,
+                    'discount_from_voucher_seller' => $item['discount_from_voucher_seller'] ?? 0,
+                    'voucher_from_seller' => $order['voucher_from_seller'] ?? 0,
+                    'final_shipping_fee' => $order['final_shipping_fee'] ?? 0,
+                    'commission_fee' => $order['commission_fee'] ?? 0,
+                    'service_fee' => $order['service_fee'] ?? 0,
+                    'seller_transaction_fee' => $order['seller_transaction_fee'] ?? 0,
+                    'order_ams_commission_fee' => $order['order_ams_commission_fee'] ?? 0,
+                    'withholding_tax' => $order['withholding_tax'] ?? 0,
+                    'ads_escrow_top_up_fee_or_technical_support_fee' => $order['ads_escrow_top_up_fee_or_technical_support_fee'] ?? 0,
+                    'total_adjustment_amount' => $order['total_adjustment_amount'] ?? 0,
+                    'delivery_seller_protection_fee_premium_amount' => $order['delivery_seller_protection_fee_premium_amount'] ?? 0,
+                    'seller_return_refund' => $order['seller_return_refund'] ?? 0,
+                    'seller_lost_compensation' => $order['seller_lost_compensation'] ?? 0,
+                    'escrow_amount' => $order['final_escrow_amount'] ?? 0,
                 ]);
                 $sales_report_items->save();
             }
@@ -465,21 +630,6 @@ new class extends Component
 
 <div>
     <div class="card-body">
-        @if(session()->has('message_success'))
-            <div class="alert alert-success" role="alert">
-                <i class="fa fa-check mr-1"></i> Success!
-                <br>
-                {{session('message_success')}}
-            </div>
-        @endif
-        @if(session()->has('message_error'))
-            <div class="alert alert-danger" role="alert">
-                <i class="fa fa-exclamation mr-1"></i> Error!
-                <br>
-                {{session('message_error')}}
-            </div>
-        @endif
-
         @if(empty($access_token))
             <div class="text-center">
                 <a class="btn-get-token btn btn-success btn-lg">
@@ -494,6 +644,8 @@ new class extends Component
                     REFRESH ACCESS TOKEN
                 </a>
             </div>
+            <i class="fa fa-spinner fa-spin" wire:loading></i>
+
         @else
         @endif
         @if($hoursPending < 4)
@@ -523,11 +675,11 @@ new class extends Component
         
                 <div class="form-group">
                     <label class="mb-0">Date From <small class="text-danger font-italic text-bold">(required)</small></label>
-                    <input type="date" class="form-control @error('date_from') is-invalid @enderror" name="date_from" wire:model.live="date_from" id="date_from" > 
+                    <input type="datetime-local" class="form-control @error('date_from') is-invalid @enderror" name="date_from" wire:model.live="date_from" id="date_from" > 
                 </div>
                 <div class="form-group">
                     <label class="mb-0">Date To <small class="text-danger font-italic text-bold">(required)</small></label>
-                    <input type="date" class="form-control @error('date_to') is-invalid @enderror" name="date_to" wire:model.live="date_to" id="date_to" > 
+                    <input type="datetime-local" class="form-control @error('date_to') is-invalid @enderror" name="date_to" wire:model.live="date_to" id="date_to" > 
                 </div>
                 <div class="form-group">
                     <a href="#" title="save" class="btn-save btn btn-success"><i class="fa fa-save"></i> Save</a>

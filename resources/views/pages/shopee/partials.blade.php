@@ -44,7 +44,7 @@
                     <!-- <a href="#" title="view" data-id="" class="btn-view btn bg-dark btn-xs mb-0 ml-0">
                         <i class="fa fa-eye"></i> View
                     </a> -->
-                    <a href="{{ route('shopee.show', encrypt($sales_report->id)) }}" title="show" class="btn bg-orange btn-xs mb-0 ml-0">
+                    <a href="{{ route('shopee.show', $sales_report->id) }}" title="show" class="btn bg-orange btn-xs mb-0 ml-0">
                         <i class="fa fa-file-contract"></i> Show
                     </a>
 

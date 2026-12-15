@@ -186,6 +186,8 @@ Route::group(['middleware' => ['auth', 'optimizeImages']], function () {
         Route::get('/shopee/call_api', [ShopeeController::class, 'call_api'])->name('shopee.call_api');
         Route::get('/shopee/connect', [ShopeeController::class, 'connect'])->name('shopee.connect');
         Route::get('/shopee/callback', [ShopeeController::class, 'callback'])->name('shopee.callback');
+        Route::get('/shopee/export/{id}', [ShopeeController::class, 'export'])->name('shopee.export');
+        Route::get('/shopee/sms/{id}', [ShopeeController::class, 'sms_so'])->name('shopee.sms');
 
         Route::post('shopee/store', [ShopeeController::class, 'store'])->name('store.shopee');
 
