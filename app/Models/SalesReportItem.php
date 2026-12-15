@@ -26,7 +26,9 @@ class SalesReportItem extends Model
         'discounted_price',
         'original_price',   
         'seller_discount',
+        'selling_price',
         'voucher_from_seller',
+        'discount_from_voucher_seller',
         'final_shipping_fee',
         'commission_fee',
         'service_fee',
@@ -36,9 +38,11 @@ class SalesReportItem extends Model
         'total_adjustment_amount',
         'withholding_tax',
         'delivery_seller_protection_fee_premium_amount',
-        'seller_return_refund_pri',
+        'seller_return_refund',
         'seller_lost_compensation',
         'escrow_amount',
+        'wallet_amount',
+        'transaction_id',
     ];
 
     public function sales_report() {

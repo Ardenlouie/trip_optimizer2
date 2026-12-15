@@ -46,6 +46,16 @@
             </div>
         </div>
         <div class="col-md-12 mb-3">
+            {{ html()->form('GET', route('shopee.show', $sales_report->id))->open() }}
+                <div class="row mb-1">
+                    <div class="col-lg-4">
+                        <div class="form-group">
+                            {{ html()->label(__('adminlte::utilities.search'), 'search')->class('mb-0') }}
+                            {{ html()->input('text', 'search', $search)->placeholder(__('adminlte::utilities.name'))->class(['form-control', 'form-control-sm'])}}
+                        </div>
+                    </div>
+                </div>
+            {{ html()->form()->close() }}
             <label class="mb-0">Shopee API Data</label>
             <div class="table-responsive p-0">
                 <table class="table table-bordered mb-0 rounded">
@@ -68,6 +78,7 @@
                             <th>WHT</th>
                             <th>Ads Sales Top Up Fee</th>
                             <th>Wallet adjustment for order</th>
+                            <th>Wallet Adjustment Instant Delivery Seller Incentives for OSN </th>
                             <th>Return/ Refund</th>
                             <th>Refund Compensation</th>
                             <th>Compensation for Non-receipt Order</th>
@@ -84,6 +95,9 @@
                             @endphp
 
                             @foreach ($items as $index => $item)
+                                @php
+                                    $gross_amount = $item->original_price * $item->quantity_purchased;
+                                @endphp
                                 <tr>
                                     @if ($index === 0)
                                         <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ $order->order_id }}</td>
@@ -97,7 +111,8 @@
                                     <td class="align-middle text-center">{{ $item->original_price }}</td>
                                     <td class="align-middle text-center">{{ $item->discounted_price }}</td>
                                     <td class="align-middle text-center">{{ $item->quantity_purchased }}</td>
-                                    <td class="align-middle text-center">{{ $item->seller_price }}</td>
+                                    <td class="align-middle text-center text-bold">{{ $gross_amount }}</td>
+
                                     <td class="align-middle text-center">{{ $item->seller_discount }}</td>
                                     <td class="align-middle text-center">{{ $item->voucher_from_seller }}</td>
                                     <td class="align-middle text-center">{{ $item->final_shipping_fee }}</td>
@@ -109,12 +124,13 @@
                                     <td class="align-middle text-center">{{ $item->ads_escrow_top_up_fee_or_technical_support_fee }}</td>
                                     <td class="align-middle text-center">{{ $item->total_adjustment_amount }}</td>
                                     <td class="align-middle text-center">{{ $item->delivery_seller_protection_fee_premium_amount }}</td>
-                                    <td class="align-middle text-center">{{ $item->seller_return_refund_pri }}</td>
+                                    <td class="align-middle text-center">{{ $item->seller_return_refund }}</td>
                                     <td class="align-middle text-center">{{ $item->seller_lost_compensation }}</td>
                                     <td class="align-middle text-center">0.00</td>
-
+                                    <td class="align-middle text-center">0.00</td>
+                
                                     @if ($index === 0)
-                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->escrow_amount ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->wallet_amount ?? 0, 2) }}</td>
                                     @endif
                                 </tr>
                             @endforeach
@@ -131,10 +147,10 @@
         </div>
         <div class="row">
             <div class="col-6">
-                <a type="button" href="{{route( 'printPDF', encrypt($sales_report->id) )}}" target="_blank" class="btn bg-success" style="margin-right: 5px;">
+                <a type="button" href="{{ route('shopee.export', $sales_report->id) }}" target="_blank" class="btn bg-success" style="margin-right: 5px;">
                     <i class="fa fa-file-export"></i> Generate Excel File
                 </a>
-                <a type="button" href="{{route( 'printPDF', encrypt($sales_report->id) )}}" target="_blank" class="btn bg-navy" style="margin-right: 5px;">
+                <a type="button" href="{{ route('shopee.sms', $sales_report->id) }}" target="_blank" class="btn bg-navy" style="margin-right: 5px;">
                     <i class="fa fa-dollar-sign"></i> Convert to SMS Sales Order
                 </a>
             </div>
