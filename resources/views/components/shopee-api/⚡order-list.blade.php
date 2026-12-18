@@ -29,13 +29,13 @@ new class extends Component
         'saveData' => 'saveData',
     ];
 
-    public function mount() {
+    public function mount($access_token) {
         $this->baseUrl = env('SHOPEE_BASE_URL');
         $this->partnerId = env('SHOPEE_PARTNER_ID');
         $this->partnerKey = env('SHOPEE_PARTNER_KEY');
         $this->shopId = env('SHOPEE_SHOP_ID');
         $this->token_detail = ApiCall::where('prefix', 'access_token')->first();
-        $this->access_token = $this->token_detail->access_token;
+        $this->access_token = $access_token;
         $this->refresh_token = $this->token_detail->refresh_token;
         $this->hoursPending = $this->token_detail->updated_at->diffInHours(now());
     }
@@ -232,15 +232,12 @@ new class extends Component
         ->values()
         ->all();
 
-
         $orderSns = collect($transactions)
             ->map(fn ($tx): string => (string) ($tx['order_sn'] ?? ''))
             ->filter(fn (string $sn): bool => $sn !== '')
             ->values()
             ->all();
 
-
-        // 4. Fetch escrow & item details in batches of 50 (if you already added getEscrowDetailBatch(), you can call $this->getEscrowDetailBatch($orderSns) directly)
         $escrowPath = '/api/v2/payment/get_escrow_detail_batch';
         $escrowCollection = collect();
 
@@ -276,25 +273,34 @@ new class extends Component
 
         // Key escrow records by order_sn for O(1) lookup
         $escrowByOrderSn = $escrowCollection
-        ->map(fn ($item) => $item['escrow_detail'] ?? $item)
-        ->filter(fn ($item) => !empty($item['order_sn']))
-        ->keyBy(fn ($item) => trim((string) $item['order_sn']));
+            ->map(fn ($item) => $item['escrow_detail'] ?? $item)
+            ->filter(fn ($item) => !empty($item['order_sn']))
+            ->keyBy(fn ($item) => trim((string) $item['order_sn']));
 
         // 5. Combine wallet transactions with their matching escrow & product items
         return collect($transactions)->map(function ($tx) use ($escrowByOrderSn) {
-            $orderSn = (string) ($tx['order_sn'] ?? '');
+            $orderSn = $tx['order_sn'] ?? null;
+            if (empty($orderSn)) {
+                $text = ($tx['description'] ?? '') . ' ' . ($tx['reason'] ?? '');
+                // Shopee order_sn format is typically 14–15 alphanumeric characters (e.g. 241218ABCDEF12)
+                if (preg_match('/\b([0-9]{6}[A-Z0-9]{8,9})\b/', $text, $matches)) {
+                    $orderSn = $matches[1];
+                }
+            }
+
             $escrow = $orderSn !== '' ? $escrowByOrderSn->get($orderSn) : null;
 
             return [
                 // Wallet Transaction Fields
                 'transaction_id'      => $tx['transaction_id'] ?? null,
-                'order_sn'            => $orderSn,
+                'order_sn'            => $orderSn ?? '',
                 'transaction_type'    => $tx['transaction_type'] ?? '',
                 'status'              => $tx['status'] ?? '',
                 'create_time'         => $tx['create_time'] ?? null,
                 'wallet_amount'       => (float) ($tx['amount'] ?? 0),
                 'current_balance'     => (float) ($tx['current_balance'] ?? 0),
                 'transaction_tab_type'     => $tx['transaction_tab_type'] ?? '',
+                'reason'     => $tx['reason'] ?? '',
 
                 // Escrow Financial Breakdown & Products
                 'buyer_user_name'     => data_get($escrow, 'buyer_user_name', '-'),
@@ -440,12 +446,23 @@ new class extends Component
 
         $total_amount = 0;
 
-        $collection = collect($this->getApiData())
-            ->reject(fn ($tx) => str_starts_with((string) ($tx['transaction_type'] ?? ''), 'WITHDRAWAL'))
-            ->values();
 
-        $total_amount = $collection->sum('wallet_amount');
+        [$withdrawals, $orders] = collect($this->getApiData())
+            ->partition(fn ($tx) => str_starts_with((string) ($tx['transaction_type'] ?? ''), 'WITHDRAWAL_CREATED'));
 
+        $withdrawals = $withdrawals->values();
+        $collection = $orders->values();
+
+
+        $latest_balance = data_get(
+            $withdrawals->sortByDesc('create_time')->first(),
+            'current_balance',
+            0
+        );
+
+        $total_amount = $collection->sum('wallet_amount') - $latest_balance;
+
+        $order_count = $collection->count();
 
         $sales_report = new SalesReport([
             'control_number' => $control_number,
@@ -455,26 +472,39 @@ new class extends Component
             'date_submitted' => $date_submitted,
             'status' => 'submitted',
             'total_amount' => $total_amount,
+            'current_balance' => $latest_balance,
+            'total_order' => $order_count,
         ]);
         $sales_report->save();
         
-
-
         foreach ($collection as $order) {
             $items = !empty($order['items']) ? $order['items'] : [[]];
 
             foreach ($items as $index => $item){
+                $gross_selling_price = $item['selling_price'] ?? 0;
+                $gross_original_price = $item['original_price'] ?? 0;
+                $quantity_purchased = $item['quantity_purchased'] ?? 0;
+
+                $selling_price = $quantity_purchased > 0
+                ? $gross_selling_price / $quantity_purchased
+                : 0;
+
+                $original_price = $quantity_purchased > 0
+                ? $gross_original_price / $quantity_purchased
+                : 0;
+
                 $sales_report_items = new SalesReportItem([
                     'sales_report_id' => $sales_report->id,
                     'transaction_id' => $order['transaction_id'] ?? '',
                     'order_id' => $order['order_sn'] ?? '',
                     'item_sku' => $item['item_sku'] ?? '',
-                    'item_name' => $item['item_name'] ?? '',
+                    'item_name' => $item['item_name'] ?? $order['reason'] ?? '',
                     'quantity_purchased' => $item['quantity_purchased'] ?? 0,
-                    'selling_price' => $item['selling_price'] ?? 0,
+                    'selling_price' => $selling_price ?? 0,
                     'discounted_price' => $item['discounted_price'] ?? 0,
-                    'original_price' => $item['original_price'] ?? 0,
+                    'original_price' => $original_price ?? 0,
                     'seller_discount' => $item['seller_discount'] ?? 0,
+                    'gross_amount' => $item['original_price']?? 0,
                     'wallet_amount' => $order['wallet_amount'] ?? 0,
                     'discount_from_voucher_seller' => $item['discount_from_voucher_seller'] ?? 0,
                     'voucher_from_seller' => $order['voucher_from_seller'] ?? 0,
@@ -675,11 +705,21 @@ new class extends Component
         
                 <div class="form-group">
                     <label class="mb-0">Date From <small class="text-danger font-italic text-bold">(required)</small></label>
-                    <input type="datetime-local" class="form-control @error('date_from') is-invalid @enderror" name="date_from" wire:model.live="date_from" id="date_from" > 
+                    <input type="datetime-local"
+                        step="1"
+                        class="form-control @error('date_from') is-invalid @enderror"
+                        name="date_from"
+                        wire:model.live="date_from"
+                        id="date_from">
                 </div>
                 <div class="form-group">
                     <label class="mb-0">Date To <small class="text-danger font-italic text-bold">(required)</small></label>
-                    <input type="datetime-local" class="form-control @error('date_to') is-invalid @enderror" name="date_to" wire:model.live="date_to" id="date_to" > 
+                    <input type="datetime-local"
+                        step="1"
+                        class="form-control @error('date_to') is-invalid @enderror"
+                        name="date_to"
+                        wire:model.live="date_to"
+                        id="date_to">
                 </div>
                 <div class="form-group">
                     <a href="#" title="save" class="btn-save btn btn-success"><i class="fa fa-save"></i> Save</a>

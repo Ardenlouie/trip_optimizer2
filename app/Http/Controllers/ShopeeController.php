@@ -228,8 +228,11 @@ class ShopeeController extends Controller
 
     public function sales_report()
     {
+        $token_detail = ApiCall::where('prefix', 'access_token')->first();
+        $access_token = $token_detail->access_token;
 
         return view('pages.shopee.sales-report')->with([
+            'access_token' => $access_token,
         ]);
     }
 
@@ -285,6 +288,8 @@ class ShopeeController extends Controller
 
     public function export(Request $request, $id)
     {
+        set_time_limit(1200);
+        ini_set('memory_limit', '512M');
         $sales_report = SalesReport::findOrFail($id);
         $search = trim((string) $request->input('search', ''));
 
@@ -295,6 +300,8 @@ class ShopeeController extends Controller
 
     public function sms_so(Request $request, $id)
     {
+        set_time_limit(1200);
+        ini_set('memory_limit', '512M');
         $sales_report = SalesReport::findOrFail($id);
         $search = trim((string) $request->input('search', ''));
 

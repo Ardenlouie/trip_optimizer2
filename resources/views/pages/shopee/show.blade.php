@@ -37,11 +37,15 @@
             <div class="col-6">
                 <h4>Date From: <b>{{ date('F d, Y', strtotime($sales_report->date_from ?? '')) }}</b></h4>
                 <h4>Date To: <b>{{ date('F d, Y', strtotime($sales_report->date_to ?? '')) }}</b></h4>
+                <h4>Shopee Balance: <b>₱{{  number_format($sales_report->current_balance ?? 0.00 , 2) }}</b></h4>
+
             </div>
             <div class="col-6 text-right">
                 @if(!empty($sales_report->date_submitted))
                 <h4>Date Submitted: <b>{{ date('F d, Y', strtotime($sales_report->date_submitted ?? '')) }}</b></h4>
                 @endif
+                <h4>No. of Transactions: <b>{{  number_format($sales_report->total_order ?? 0.00 , 0) }}</b></h4>
+                
                 <h2>Total Amount: <b>₱{{  number_format($sales_report->total_amount ?? 0.00 , 2) }}</b></h2>
             </div>
         </div>
@@ -109,28 +113,28 @@
                                     </td>
                                     <td class="align-middle text-center">{{ $item->item_name }}</td>
                                     <td class="align-middle text-center">{{ $item->original_price }}</td>
-                                    <td class="align-middle text-center">{{ $item->discounted_price }}</td>
+                                    <td class="align-middle text-center">{{ $item->selling_price }}</td>
                                     <td class="align-middle text-center">{{ $item->quantity_purchased }}</td>
                                     <td class="align-middle text-center text-bold">{{ $gross_amount }}</td>
-
                                     <td class="align-middle text-center">{{ $item->seller_discount }}</td>
-                                    <td class="align-middle text-center">{{ $item->voucher_from_seller }}</td>
-                                    <td class="align-middle text-center">{{ $item->final_shipping_fee }}</td>
-                                    <td class="align-middle text-center">{{ $item->commission_fee }}</td>
-                                    <td class="align-middle text-center">{{ $item->service_fee }}</td>
-                                    <td class="align-middle text-center">{{ $item->seller_transaction_fee }}</td>
-                                    <td class="align-middle text-center">{{ $item->order_ams_commission_fee }}</td>
-                                    <td class="align-middle text-center">{{ $item->withholding_tax }}</td>
-                                    <td class="align-middle text-center">{{ $item->ads_escrow_top_up_fee_or_technical_support_fee }}</td>
-                                    <td class="align-middle text-center">{{ $item->total_adjustment_amount }}</td>
-                                    <td class="align-middle text-center">{{ $item->delivery_seller_protection_fee_premium_amount }}</td>
-                                    <td class="align-middle text-center">{{ $item->seller_return_refund }}</td>
-                                    <td class="align-middle text-center">{{ $item->seller_lost_compensation }}</td>
-                                    <td class="align-middle text-center">0.00</td>
-                                    <td class="align-middle text-center">0.00</td>
-                
+
                                     @if ($index === 0)
-                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->wallet_amount ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->voucher_from_seller ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->final_shipping_fee ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->commission_fee ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->service_fee ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->seller_transaction_fee ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->order_ams_commission_fee ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->withholding_tax ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->ads_escrow_top_up_fee_or_technical_support_fee ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->total_adjustment_amount ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->delivery_seller_protection_fee_premium_amount ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->seller_return_refund ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">{{ number_format($firstItem->seller_lost_compensation ?? 0, 2) }}</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">0.00</td>
+                                        <td class="align-middle text-center" rowspan="{{ $rowCount }}">0.00</td>
+
+                                        <td class="align-middle text-center text-bold" rowspan="{{ $rowCount }}">{{ number_format($firstItem->wallet_amount ?? 0, 2) }}</td>
                                     @endif
                                 </tr>
                             @endforeach

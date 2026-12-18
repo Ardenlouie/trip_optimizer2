@@ -30,7 +30,7 @@
             </div>
         </div>
     </div>
-    <livewire:shopee-api.order-list />
+    <livewire:shopee-api.order-list :access_token="$access_token"/>
     <!-- <form action="{{ route('store.shopee') }}" method="POST" id="add_sales_report" enctype="multipart/form-data">
         @csrf
         <div class="col-4 text-center">
