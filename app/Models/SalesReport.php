@@ -23,6 +23,8 @@ class SalesReport extends Model
         'control_number',
         'user_id',
         'total_amount',
+        'current_balance',
+        'total_order',
         'date_from',
         'date_to',
         'date_submitted',

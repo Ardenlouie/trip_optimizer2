@@ -27,6 +27,7 @@ class SalesReportItem extends Model
         'original_price',   
         'seller_discount',
         'selling_price',
+        'gross_amount',
         'voucher_from_seller',
         'discount_from_voucher_seller',
         'final_shipping_fee',
