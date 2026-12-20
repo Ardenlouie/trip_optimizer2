@@ -271,6 +271,8 @@ new class extends Component
             $escrowCollection = $escrowCollection->merge(data_get($data, 'response', []));
         }
 
+        // dd($transactions);
+
         // Key escrow records by order_sn for O(1) lookup
         $escrowByOrderSn = $escrowCollection
             ->map(fn ($item) => $item['escrow_detail'] ?? $item)
@@ -311,6 +313,9 @@ new class extends Component
                 'service_fee'         => (float) data_get($escrow, 'order_income.service_fee', 0),
 
                 'voucher_from_seller'         => (float) data_get($escrow, 'order_income.voucher_from_seller', 0),
+                'buyer_paid_shipping_fee'         => (float) data_get($escrow, 'order_income.buyer_paid_shipping_fee', 0),
+                'shopee_shipping_rebate'         => (float) data_get($escrow, 'order_income.shopee_shipping_rebate', 0),
+                'actual_shipping_fee'         => (float) data_get($escrow, 'order_income.actual_shipping_fee', 0),
                 'final_shipping_fee'         => (float) data_get($escrow, 'order_income.final_shipping_fee', 0),
                 'seller_transaction_fee'         => (float) data_get($escrow, 'order_income.seller_transaction_fee', 0),
                 'order_ams_commission_fee'         => (float) data_get($escrow, 'order_income.order_ams_commission_fee', 0),
@@ -460,7 +465,13 @@ new class extends Component
             0
         );
 
-        $total_amount = $collection->sum('wallet_amount') - $latest_balance;
+        $first_balance = data_get(
+            $withdrawals->sortBy('create_time')->first(),
+            'current_balance',
+            0
+        );
+
+        $total_amount = $collection->sum('wallet_amount') - $latest_balance + $first_balance;
 
         $order_count = $collection->count();
 
@@ -477,8 +488,15 @@ new class extends Component
         ]);
         $sales_report->save();
         
+        $excludedSkus = [
+            'GWP-0010',
+        ];
+
         foreach ($collection as $order) {
             $items = !empty($order['items']) ? $order['items'] : [[]];
+            $date = !empty($order['create_time'])
+            ? date('Y-m-d H:i:s', (int) $order['create_time'])
+            : null;
 
             foreach ($items as $index => $item){
                 $gross_selling_price = $item['selling_price'] ?? 0;
@@ -493,11 +511,23 @@ new class extends Component
                 ? $gross_original_price / $quantity_purchased
                 : 0;
 
+                $buyerPaidShipping   = $order['buyer_paid_shipping_fee'] ?? 0;
+                $shopeeShippingRebate = $order['shopee_shipping_rebate'] ?? 0;
+                $actualShippingFee   = $order['actual_shipping_fee'] ?? 0;
+
+                $shippingFeeSubtotal = $buyerPaidShipping + $shopeeShippingRebate - $actualShippingFee;
+
+                $sku = trim((string) ($item['item_sku'] ?? ''));
+
+                if ($sku !== '' && in_array($sku, $excludedSkus, true)) {
+                    continue;
+                }
+
                 $sales_report_items = new SalesReportItem([
                     'sales_report_id' => $sales_report->id,
                     'transaction_id' => $order['transaction_id'] ?? '',
                     'order_id' => $order['order_sn'] ?? '',
-                    'item_sku' => $item['item_sku'] ?? '',
+                    'item_sku'        => $sku ?? '',
                     'item_name' => $item['item_name'] ?? $order['reason'] ?? '',
                     'quantity_purchased' => $item['quantity_purchased'] ?? 0,
                     'selling_price' => $selling_price ?? 0,
@@ -508,7 +538,7 @@ new class extends Component
                     'wallet_amount' => $order['wallet_amount'] ?? 0,
                     'discount_from_voucher_seller' => $item['discount_from_voucher_seller'] ?? 0,
                     'voucher_from_seller' => $order['voucher_from_seller'] ?? 0,
-                    'final_shipping_fee' => $order['final_shipping_fee'] ?? 0,
+                    'final_shipping_fee' => $shippingFeeSubtotal ?? 0,
                     'commission_fee' => $order['commission_fee'] ?? 0,
                     'service_fee' => $order['service_fee'] ?? 0,
                     'seller_transaction_fee' => $order['seller_transaction_fee'] ?? 0,
@@ -520,6 +550,7 @@ new class extends Component
                     'seller_return_refund' => $order['seller_return_refund'] ?? 0,
                     'seller_lost_compensation' => $order['seller_lost_compensation'] ?? 0,
                     'escrow_amount' => $order['final_escrow_amount'] ?? 0,
+                    'date_created' => $date ?? '',
                 ]);
                 $sales_report_items->save();
             }

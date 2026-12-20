@@ -4,6 +4,8 @@ namespace App\Exports;
 
 use App\Models\SalesReport;
 use App\Models\SalesReportItem;
+use App\Models\Product;
+
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -56,6 +58,17 @@ class SalesOrderExport implements FromCollection, WithHeadings, ShouldAutoSize
 
         foreach ($consolidatedItems as $orderId => $items) {
             $skuMap = [
+                'DF01011x3'  => 'DF99004',
+                'DF01012x3'  => 'DF99005',
+                'DF01013x3'  => 'DF99006',
+                'DF01011x6'  => 'DF01047',
+                'DF01014x6'  => 'DF01050',
+                'DF01012x6'  => 'DF01048',
+                'DF01010x6'  => 'DF01046',
+                'DF01005x2'  => 'DF96001',
+                'DF01014x3'  => 'DF99011',
+                'DN25002x2'  => 'DN25004',
+
                 'DF20015x6'  => 'DF01040',
                 'DF20001x2'  => 'DF20026',
                 'DF20001x3'  => 'DF20027',
@@ -73,7 +86,7 @@ class SalesOrderExport implements FromCollection, WithHeadings, ShouldAutoSize
                 'DF20015x3'  => 'DF20039',
                 'DF20015x12' => 'DF20041',
                 'DN19013x2'  => 'DN19019',
-                'DN25001x2'  => 'DN19020',
+                'DN19014x2'  => 'DN19020',
                 'DN19015x2'  => 'DN19021',
                 'DN19016x2'  => 'DN19022',
                 'DN19017x2'  => 'DN19023',
@@ -148,8 +161,19 @@ class SalesOrderExport implements FromCollection, WithHeadings, ShouldAutoSize
                 'SC19013x6'  => 'SC19031',
             ];
 
-            $rawSku = trim($items['item_sku'] ?? '');
+            // Load all Product UOMs once, keyed by SKU
+            $productUoms = Product::select('stock_code', 'stock_uom')
+                ->get()
+                ->mapWithKeys(fn ($p) => [strtoupper(trim((string) $p->stock_code)) => $p->stock_uom]);
+
+            // Inside your map() or foreach loop:
+            $rawSku    = trim((string) ($items['item_sku'] ?? ''));
             $mappedSku = $skuMap[$rawSku] ?? $rawSku;
+
+            // Pull UOM strictly from Product (mapped SKU first, then raw SKU, otherwise null)
+            $uom = $productUoms[strtoupper($mappedSku)]
+                ?? $productUoms[strtoupper($rawSku)]
+                ?? 'PCS';
 
             $rows->push([
                 $sales_report->control_number ?: '-',
@@ -157,7 +181,7 @@ class SalesOrderExport implements FromCollection, WithHeadings, ShouldAutoSize
                 '-',
                 $mappedSku ?: '-',
                 $items['total_quantity'] ?: '-',
-                'PCS',
+                $uom ?: '-',
                 $items['value'] ?: '-',
                 '-',
                 '-',

@@ -41,6 +41,7 @@ class SalesReportExport implements FromCollection, ShouldAutoSize, WithStyles, W
         
         $header = [
             'Order ID',
+            'Transaction Date',
             'Parent SKU Reference No.',
             'Product Name',
             'Original Price',
@@ -81,6 +82,7 @@ class SalesReportExport implements FromCollection, ShouldAutoSize, WithStyles, W
             foreach ($items as $index => $item) {
                 $data[] = [
                     $item->order_id,
+                    $item->date_created ?: '-',
                     $item->item_sku ?: '-',
                     $item->item_name ?: '-',
                     $item->original_price ?: '',
