@@ -44,6 +44,7 @@ class SalesReportItem extends Model
         'escrow_amount',
         'wallet_amount',
         'transaction_id',
+        'date_created',
     ];
 
     public function sales_report() {
